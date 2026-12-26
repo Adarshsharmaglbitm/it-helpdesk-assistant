@@ -87,6 +87,9 @@ SMTP_PORT = int(os.getenv("SMTP_PORT", 587))
 SMTP_USER = os.getenv("SMTP_USER", "")
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 
+# Questions each visitor may ask per day (protects the shared model quota). 0 = no limit; admins are exempt.
+USER_DAILY_LIMIT = int(os.getenv("USER_DAILY_LIMIT", 20))
+
 # Chat attachments (voice notes and screenshots use Groq, so they need GROQ_API_KEY)
 STT_MODEL = os.getenv("STT_MODEL", "whisper-large-v3-turbo")
 STT_LANGUAGE = os.getenv("STT_LANGUAGE", "")  # empty = auto-detect, or e.g. "en"

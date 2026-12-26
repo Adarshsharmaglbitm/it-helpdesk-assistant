@@ -391,3 +391,17 @@ def test_reset_password_locks_and_hides_unknown_accounts(tmp_logs, outbox):
             auth.reset_password("p@x.com", "wrong", "newpass1", "newpass1")
     with pytest.raises(auth.AuthError):
         auth.reset_password("p@x.com", code, "newpass1", "newpass1")
+
+
+def test_daily_limit_and_safe_errors(tmp_logs, monkeypatch):
+    from src import config, limits
+
+    monkeypatch.setattr(config, "USER_DAILY_LIMIT", 2)
+    for _ in range(2):
+        assert limits.allowed("priya")
+        limits.record("priya")
+    assert not limits.allowed("priya")
+    assert limits.allowed("ravi")
+    error = Exception("Rate limit reached in organization org_secret123")
+    assert limits.friendly_error(error) == limits.DEMO_LIMIT_MESSAGE
+    assert "org_" not in limits.friendly_error(Exception("boom org_secret123"))
