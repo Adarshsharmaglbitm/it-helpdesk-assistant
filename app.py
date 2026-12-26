@@ -26,7 +26,7 @@ try:
 except Exception:  # no secrets.toml (e.g. running locally with .env)
     pass
 
-from src import auth, config, media, store, theme  # noqa: E402
+from src import auth, config, limits, media, store, theme  # noqa: E402
 from src.llm import describe
 from src.utils import (
     ANSWER_STYLES, DEFAULT_STYLE, PRIORITIES, escape_markdown, extract_citations, format_history, group_by_day,
@@ -644,6 +644,8 @@ def login_page() -> None:
 .st-key-auth {{padding: 1.3rem 1.5rem 1.5rem; border-radius: 20px; background: var(--hd-surface);
               border: 1px solid var(--hd-border); box-shadow: var(--hd-pop-shadow);}}
 .st-key-auth [data-testid="stTab"] p {{font-weight: 600;}}
+.st-key-signin_btn {{order: 1;}}
+[data-testid="stLayoutWrapper"]:has(> .st-key-forgot_link) {{margin-top: -.5rem;}}
 .hd-panel.login {{grid-template-columns: 1fr; min-height: 440px; align-content: center; margin: 0;}}
 .hd-panel.login ul {{list-style: none; padding: 0; margin: 1.4rem 0 0; display: grid; gap: .55rem;}}
 .hd-panel.login li {{display: flex; gap: .6rem; align-items: baseline; font-size: .98rem; opacity: .95;}}
@@ -726,15 +728,17 @@ def login_page() -> None:
             else:
                 st.markdown('<div class="hd-authnote">For employees: get answers, raise tickets and follow their '
                             "status.</div>", unsafe_allow_html=True)
-                # Outside the form, so pressing Enter in the form still signs in.
-                with st.container(horizontal=True, horizontal_alignment="right"):
-                    if st.button("Forgot password?", type="tertiary"):
-                        ss.forgot = True
-                        st.rerun()
                 with st.form("user_login", border=False):
                     username = st.text_input("Username", placeholder="Your username")
                     password = st.text_input("Password", type="password")
-                    if st.form_submit_button("Sign in", type="primary", width="stretch"):
+                    # "Sign in" is declared first so that pressing Enter signs in; CSS shows the link above it.
+                    signin = st.form_submit_button("Sign in", type="primary", width="stretch", key="signin_btn")
+                    with st.container(key="forgot_link", horizontal=True, horizontal_alignment="right"):
+                        forgot = st.form_submit_button("Forgot password?", type="tertiary")
+                    if forgot:
+                        ss.forgot = True
+                        st.rerun()
+                    if signin:
                         try:
                             sign_in(auth.authenticate(username, password, "user"))
                         except auth.AuthError as e:
@@ -895,10 +899,17 @@ def save_feedback(msg: dict):
     })
 
 
+def within_limit() -> bool:
+    return IS_ADMIN or limits.allowed(USER["username"], st.context.ip_address)
+
+
 def regenerate(msg: dict):
     """Drop the last answer and its question, then ask again (e.g. after switching the answer style)."""
     i = next((j for j, m in enumerate(ss.messages) if m.get("id") == msg["id"]), None)
     if i is None:
+        return
+    if not within_limit():  # keep the existing answer
+        st.toast(limits.DEMO_LIMIT_MESSAGE, icon="⏳")
         return
     del ss.messages[i]
     if i > 0 and ss.messages[i - 1]["role"] == "user":
@@ -1201,7 +1212,7 @@ def read_attachments(text: str, audio, files: list) -> dict:
             spoken = media.transcribe(audio.getvalue(), audio.name or "voice.wav")
             text = f"{text} {spoken}".strip()
         except Exception as e:
-            problems.append(f"The voice note could not be transcribed: {e}")
+            problems.append(f"The voice note could not be transcribed. {limits.friendly_error(e)}")
     for f in files:
         kind = media.kind_of(f.name)
         status_box.markdown(TYPING.format(f"Reading {html.escape(f.name)}…"), unsafe_allow_html=True)
@@ -1217,7 +1228,9 @@ def read_attachments(text: str, audio, files: list) -> dict:
                 raise ValueError("no readable text found")
             attachments.append({"name": f.name, "kind": kind, "summary": summary, "thumb": thumb})
         except Exception as e:
-            problems.append(f"Could not read {f.name}: {e}")
+            # ValueError and RuntimeError carry our own wording; anything else may hold provider details
+            reason = e if isinstance(e, (ValueError, RuntimeError)) else limits.friendly_error(e)
+            problems.append(f"Could not read {f.name}: {reason}")
     status_box.empty()
     if not text and attachments:
         has_image = any(a["kind"] == "image" for a in attachments)
@@ -1356,6 +1369,9 @@ def chat_view():
              for t in ({"role": "user", "content": m["question"]}, m)]
     history = format_history(turns) if memory else ""
     chat_history = history_messages(turns) if memory else []
+    if not within_limit():  # checked first: voice notes and screenshots use the quota too
+        st.warning(limits.DEMO_LIMIT_MESSAGE, icon="⏳")
+        return
     with st.chat_message("user"):
         user_msg = read_attachments(text, audio, files)
         render_user(user_msg)
@@ -1375,6 +1391,8 @@ def chat_view():
             persist_chat()
             st.rerun()
 
+        if not IS_ADMIN:
+            limits.record(USER["username"], st.context.ip_address)
         start = time.perf_counter()
         placeholder = st.empty()
         placeholder.markdown(TYPING.format("Searching the knowledge base…"), unsafe_allow_html=True)
@@ -1397,12 +1415,7 @@ def chat_view():
                     placeholder.markdown(answer + " ▌")
                     last_paint = time.perf_counter()
         except Exception as e:
-            answer = f"⚠️ The language model could not be reached: {e}"
-            if config.LLM_PROVIDER == "ollama":
-                answer += (
-                    f"\n\nThe app is set to use **Ollama** at `{config.OLLAMA_BASE_URL}`, which is not running here. "
-                    "On a cloud host, add `GROQ_API_KEY` (and `LLM_PROVIDER = \"groq\"`) to the app's secrets."
-                )
+            answer = f"⚠️ {limits.friendly_error(e)}"
         answer = normalize_citations(answer)
         placeholder.markdown(answer)
         latency = time.perf_counter() - start
