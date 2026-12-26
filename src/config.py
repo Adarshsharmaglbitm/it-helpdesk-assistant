@@ -77,6 +77,10 @@ ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin123")
 ADMIN_DISPLAY_NAME = os.getenv("ADMIN_DISPLAY_NAME", FOUNDER_NAME)
 LOGIN_HOURS = float(os.getenv("LOGIN_HOURS", 12))  # how long a sign-in lasts before asking again
 
+# Resend (https://resend.com) is used for reset emails when its key is set
+RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
+RESEND_FROM = os.getenv("RESEND_FROM", "onboarding@resend.dev")  # test sender: reaches only your own address
+
 # Email for password-reset codes (with Gmail, use an app password, not your normal password)
 SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
 SMTP_PORT = int(os.getenv("SMTP_PORT", 587))
