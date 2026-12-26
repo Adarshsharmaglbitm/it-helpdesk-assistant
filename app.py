@@ -679,7 +679,7 @@ def login_page() -> None:
         user_tab, admin_tab = st.tabs(["👤 User", "🛡️ Admin"])
         with user_tab:
             ss.setdefault("auth_mode", "Sign in")
-            mode = st.segmented_control("Account", ["Sign in", "Create account"], key="auth_mode",
+            mode = st.segmented_control("Account", ["Sign in", "Create account", "Forgot password"], key="auth_mode",
                                         required=True, label_visibility="collapsed")
             if mode == "Create account":
                 st.markdown('<div class="hd-authnote">New here? Create an account to chat with the assistant, '
@@ -692,7 +692,26 @@ def login_page() -> None:
                     confirm = c2.text_input("Confirm password", type="password")
                     if st.form_submit_button("Create account", type="primary", width="stretch"):
                         try:
-                            sign_in(auth.register(name, username, password, confirm))
+                            user = auth.register(name, username, password, confirm)
+                            ss.recovery_code = (user["username"], auth.issue_recovery_code(user["username"]))
+                            sign_in(user)
+                        except auth.AuthError as e:
+                            st.error(str(e), icon="⚠️")
+            elif mode == "Forgot password":
+                st.markdown('<div class="hd-authnote">Enter your recovery code to set a new password. No code? '
+                            "Ask an admin to issue one.</div>", unsafe_allow_html=True)
+                with st.form("reset_form", border=False):
+                    username = st.text_input("Username", placeholder="Your username", key="reset_user")
+                    code = st.text_input("Recovery code", placeholder="XXXX-XXXX-XXXX-XXXX")
+                    c1, c2 = st.columns(2)
+                    password = c1.text_input("New password", type="password", help=f"At least {auth.MIN_PASSWORD} characters")
+                    confirm = c2.text_input("Confirm new password", type="password")
+                    if st.form_submit_button("Reset password", type="primary", width="stretch"):
+                        try:
+                            auth.reset_password(username, code, password, confirm)
+                            user = auth.authenticate(username, password, "user")
+                            ss.recovery_code = (user["username"], auth.issue_recovery_code(user["username"]))
+                            sign_in(user)
                         except auth.AuthError as e:
                             st.error(str(e), icon="⚠️")
             else:
@@ -729,6 +748,16 @@ if not USER:
 if ss.pop("just_signed_in", False):
     st.toast(f"Welcome{', ' + FIRST_NAME if FIRST_NAME else ''}! You're signed in"
              f"{' to the admin console' if IS_ADMIN else ''}.", icon="🛡️" if IS_ADMIN else "👋")
+
+# A new recovery code stays on screen until the person says they have saved it.
+if ss.get("recovery_code") and ss.recovery_code[0] == USER["username"]:
+    with st.container(border=True):
+        st.warning("**Save your recovery code.** You need it if you forget your password, and it is shown only now.",
+                   icon="🔑")
+        st.code(ss.recovery_code[1], language=None)
+        if st.button("I've saved it"):
+            del ss["recovery_code"]
+            st.rerun()
 
 
 # ---- data loading ------------------------------------------------------------
@@ -1707,6 +1736,10 @@ def admin_view():
                     auth.set_role(who, role)
                     st.toast(f"@{who} is now {'an admin' if role == 'admin' else 'a user'}", icon="✅")
                     st.rerun()
+                if st.button("🔑 Issue recovery code", help="For someone who forgot their password. Check who they are first."):
+                    st.info(f"Give this code to @{who} privately. They use it under **Forgot password**. "
+                            "It is shown only once.")
+                    st.code(auth.issue_recovery_code(who), language=None)
                 sure = b2.checkbox(f"Remove @{who}", key=f"sure_{who}")
                 if b3.button("Remove account", width="stretch", disabled=not sure):
                     auth.delete_user(who)

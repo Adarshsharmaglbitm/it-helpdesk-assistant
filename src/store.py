@@ -219,7 +219,7 @@ def load_auth(session_id: str) -> dict | None:
     if data.get("expires", 0) < datetime.now(timezone.utc).timestamp():
         clear_auth(session_id)
         return None
-    return {k: data[k] for k in ("username", "name", "role") if k in data}
+    return {k: data[k] for k in ("username", "name", "role", "pw_version") if k in data}
 
 
 def clear_auth(session_id: str) -> None:

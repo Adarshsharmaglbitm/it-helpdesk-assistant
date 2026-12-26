@@ -21,6 +21,13 @@ DEFAULT_ADMIN_PASSWORD = "admin123"
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._@-]{2,39}$")
 _ITERATIONS = 200_000
 
+# Password recovery: a one-time code, shown once and stored only as a salted hash.
+RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I, so it is easy to copy by hand
+MAX_RESET_ATTEMPTS = 5
+RESET_LOCK_MINUTES = 15
+RESET_FAILED = (f"That username and recovery code don't match. After {MAX_RESET_ATTEMPTS} wrong tries, resets pause "
+                f"for {RESET_LOCK_MINUTES} minutes. Lost your code? Ask an admin for a new one.")
+
 
 class AuthError(ValueError):
     """A problem the login page can show to the person as is."""
@@ -63,7 +70,10 @@ def _save_users(users: dict) -> None:
 
 def _public(username: str, record: dict, role: str) -> dict:
     """What the app keeps about a signed-in person (never the hash)."""
-    return {"username": username, "name": record.get("name") or username, "role": role}
+    user = {"username": username, "name": record.get("name") or username, "role": role}
+    if record.get("pw_version"):
+        user["pw_version"] = record["pw_version"]
+    return user
 
 
 def register(name: str, username: str, password: str, confirm: str | None = None) -> dict:
@@ -129,7 +139,61 @@ def still_valid(user: dict | None) -> bool:
     if user.get("username") == config.ADMIN_USERNAME:
         return True
     record = load_users().get(user.get("username", ""))
-    return bool(record) and (user["role"] == "user" or record.get("role") == "admin")
+    if not record or record.get("pw_version", 0) != user.get("pw_version", 0):
+        return False  # removed, or the password was reset since this sign-in
+    return user["role"] == "user" or record.get("role") == "admin"
+
+
+# --- forgot password --------------------------------------------------------------
+
+
+def _clean_code(code: str) -> str:
+    return re.sub(r"[^A-Z0-9]", "", (code or "").upper())
+
+
+def issue_recovery_code(username: str) -> str:
+    """Give an account a new recovery code (any older one stops working) and return it, once."""
+    username = normalize_username(username)
+    users = load_users()
+    if username not in users:
+        raise AuthError("No such user.")
+    code = "".join(secrets.choice(RECOVERY_ALPHABET) for _ in range(16))
+    salt = secrets.token_hex(16)
+    users[username].update(recovery_salt=salt, recovery_hash=_hash(code, salt), reset_fails=0, reset_locked_until=0)
+    try:
+        _save_users(users)
+    except OSError as e:
+        raise AuthError(f"Could not save the recovery code: {e}") from e
+    return "-".join(code[i:i + 4] for i in range(0, 16, 4))
+
+
+def reset_password(username: str, code: str, password: str, confirm: str) -> None:
+    """Set a new password using a recovery code, which is then used up."""
+    username = normalize_username(username)
+    if len(password or "") < MIN_PASSWORD:
+        raise AuthError(f"Password must be at least {MIN_PASSWORD} characters.")
+    if password != confirm:
+        raise AuthError("The two passwords don't match.")
+    users = load_users()
+    record = users.get(username)
+    now = datetime.now(timezone.utc).timestamp()
+    # One message for every failure, so this form can't be used to discover which usernames exist.
+    if not record or not record.get("recovery_hash") or record.get("reset_locked_until", 0) > now:
+        raise AuthError(RESET_FAILED)
+    if not hmac.compare_digest(_hash(_clean_code(code), record["recovery_salt"]), record["recovery_hash"]):
+        record["reset_fails"] = record.get("reset_fails", 0) + 1
+        if record["reset_fails"] >= MAX_RESET_ATTEMPTS:
+            record.update(reset_fails=0, reset_locked_until=now + RESET_LOCK_MINUTES * 60)
+        _save_users(users)
+        raise AuthError(RESET_FAILED)
+    salt = secrets.token_hex(16)
+    record.update(salt=salt, hash=_hash(password, salt), pw_version=record.get("pw_version", 0) + 1,
+                  reset_fails=0, reset_locked_until=0)
+    del record["recovery_salt"], record["recovery_hash"]
+    try:
+        _save_users(users)
+    except OSError as e:
+        raise AuthError(f"Could not save the new password: {e}") from e
 
 
 # --- admin console ---------------------------------------------------------------

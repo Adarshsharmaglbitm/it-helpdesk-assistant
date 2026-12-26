@@ -352,3 +352,29 @@ def test_group_by_day():
 def test_escape_markdown():
     from src.utils import escape_markdown
     assert escape_markdown("**bold** :smile: [x](y)") == r"\*\*bold\*\* \:smile\: \[x\]\(y\)"
+
+
+def test_reset_password_with_recovery_code(tmp_logs):
+    from src import auth
+
+    old = auth.register("Priya", "priya", "secret1")
+    code = auth.issue_recovery_code("priya")
+    auth.reset_password("Priya", code.lower(), "newpass1", "newpass1")
+    assert auth.authenticate("priya", "newpass1")["username"] == "priya"
+    assert not auth.still_valid(old)  # older sign-ins end
+    with pytest.raises(auth.AuthError):
+        auth.authenticate("priya", "secret1")
+    with pytest.raises(auth.AuthError):  # a code works once
+        auth.reset_password("priya", code, "another1", "another1")
+
+
+def test_reset_password_locks_after_wrong_codes(tmp_logs):
+    from src import auth
+
+    auth.register("Priya", "priya", "secret1")
+    code = auth.issue_recovery_code("priya")
+    for _ in range(auth.MAX_RESET_ATTEMPTS):
+        with pytest.raises(auth.AuthError):
+            auth.reset_password("priya", "WRONG", "newpass1", "newpass1")
+    with pytest.raises(auth.AuthError):
+        auth.reset_password("priya", code, "newpass1", "newpass1")
