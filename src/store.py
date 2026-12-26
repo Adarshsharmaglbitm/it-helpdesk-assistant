@@ -2,8 +2,10 @@
 
 import json
 import re
+import threading
 import uuid
 from datetime import datetime, timezone
+from functools import wraps
 
 from src import config
 
@@ -12,10 +14,23 @@ FEEDBACK = "feedback"
 TICKETS = "tickets"
 
 
+_lock = threading.RLock()
+
+
+def _locked(func):
+    """Stop two people's writes from overwriting each other."""
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        with _lock:
+            return func(*args, **kwargs)
+    return wrapper
+
+
 def _path(name: str):
     return config.LOG_DIR / f"{name}.jsonl"
 
 
+@_locked
 def append(name: str, record: dict) -> dict:
     record = {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), **record}
     try:
@@ -40,6 +55,7 @@ def read(name: str) -> list[dict]:
     return rows
 
 
+@_locked
 def update(name: str, match: dict, changes: dict) -> bool:
     """Apply `changes` to the first record whose fields equal `match` (e.g. set a ticket's status)."""
     rows = read(name)
@@ -140,6 +156,7 @@ def chat_title(messages: list[dict], limit: int = 60) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
+@_locked
 def save_chat(username: str, chat_id: str, messages: list[dict]) -> None:
     path = _chat_path(username, chat_id)
     if path is None or not messages:
@@ -174,6 +191,7 @@ def list_chats(username: str) -> list[dict]:
     return sorted(chats, key=lambda c: c.get("updated", ""), reverse=True)
 
 
+@_locked
 def delete_chat(username: str, chat_id: str) -> None:
     path = _chat_path(username, chat_id)
     if path is None:

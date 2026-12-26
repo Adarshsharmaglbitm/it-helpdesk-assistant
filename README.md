@@ -24,7 +24,7 @@ A chatbot that answers employee IT questions (VPN, passwords, MFA, Outlook, prin
 - **Hallucination guard**: out-of-scope questions get a fixed "not in the knowledge base" reply.
 - **Swappable LLM**: local Ollama (free), Groq (free API tier), OpenAI, or retrieval-only mode.
 - **Evaluation suite**: 48 labeled questions measure Hit@k and MRR for each retrieval mode, plus citation and refusal accuracy for the LLM.
-- **Login page with two portals**: employees sign in (or create an account) on the **User** tab; IT staff use the **Admin** tab. Passwords are salted and hashed (PBKDF2), and a sign-in survives page reloads for `LOGIN_HOURS`.
+- **Login page with two portals**: employees sign in (or create an account) on the **User** tab; IT staff use the **Admin** tab. Passwords are salted and hashed (PBKDF2), and a sign-in survives page reloads for `LOGIN_HOURS` (stored in a cookie, not the URL). Five wrong passwords pause that account for 15 minutes.
 - **Streamlit app** with role-based views:
   - **Chat** (everyone): streaming answers with citation badges, source cards, popular-topic shortcuts, 👍/👎 feedback, chat export, and a 🔄 Regenerate button. Every answer shows which model wrote it and in which **answer style**: ⚡ Quick, 🧭 Step-by-step or 📖 Detailed, picked just above the chat box.
   - **Knowledge base** (everyone): search and read every article, or jump straight into a chat about it.
@@ -104,7 +104,7 @@ cp .env.example .env      # Windows: copy .env.example .env
 - **Ollama (free, local, default):** install from [ollama.com](https://ollama.com), then run `ollama pull llama3.2`.
 - **Groq (free API, fastest setup on a low-RAM laptop):** get a key at [console.groq.com](https://console.groq.com), then in `.env` set `LLM_PROVIDER=groq` and `GROQ_API_KEY=...`.
 
-**Set the admin password.** In `.env` (or the app's **Secrets** on Streamlit Cloud) set `ADMIN_USERNAME` and `ADMIN_PASSWORD`. Without them the admin account is `admin` / `admin123`, and the admin console shows a warning until you change it.
+**Set the admin password.** In `.env` (or the app's **Secrets** on Streamlit Cloud) set `ADMIN_USERNAME` and `ADMIN_PASSWORD`. The built-in admin cannot sign in until `ADMIN_PASSWORD` is set.
 
 **3. Build the index** (downloads the ~90 MB embedding model the first time, into `.cache/`)
 

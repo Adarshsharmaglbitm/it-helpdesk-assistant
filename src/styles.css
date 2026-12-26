@@ -1,0 +1,339 @@
+/* ---------- page chrome: our own top bar replaces Streamlit's toolbar and menu ---------- */
+/* Streamlit's header stays (see-through, not clickable) only for its "open sidebar" button; its menu stays in the
+   page, hidden, because the Theme / Record screen / Print items drive it. */
+[data-testid="stHeader"] {background: transparent !important; z-index: 999 !important;}
+[data-testid="stHeader"], [data-testid="stHeader"] * {pointer-events: none !important;}
+[data-testid="stToolbar"] {background: transparent !important;}
+[data-testid="stToolbarActions"], [data-testid="stAppDeployButton"], [data-testid="stMainMenu"],
+[data-testid="stStatusWidget"], [data-testid="stDecoration"] {display: none !important;}
+[data-testid="stHeader"] [data-testid="stExpandSidebarButton"] {pointer-events: auto !important; border-radius: 9px !important;}
+@media (max-width: 1240px) {.stApp:has([data-testid="stExpandSidebarButton"]) .st-key-topbar {padding-left: 2.8rem !important;}}
+[data-testid="stMainMenuPopover"] {opacity: 0 !important; pointer-events: none !important;}
+.stApp {background: var(--hd-bg) !important;}
+[data-testid="stAppScrollToBottomContainer"] {overflow-x: hidden;}
+.block-container {padding: 0 2rem 6rem !important; max-width: 1160px;}
+[data-testid="stBottom"] > div {background: var(--hd-bg) !important;}
+[data-testid="stBottomBlockContainer"] {max-width: 880px !important; padding: .5rem 1rem 1.3rem !important;}
+[data-testid="stElementContainer"]:has(.hd-js),
+[data-testid="stElementContainer"]:has([data-testid="stMarkdownContainer"] > style) {display: none;}
+.hd-mono {font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;}
+@keyframes hd-in {from {opacity: 0; transform: translateY(4px);} to {opacity: 1; transform: none;}}
+@keyframes hd-blink {0%, 80%, 100% {opacity: .25;} 40% {opacity: 1;}}
+
+/* ---------- top bar: one row, pinned to the top, full width ---------- */
+[data-testid="stLayoutWrapper"]:has(> .st-key-topbar), [data-testid="stLayoutWrapper"]:has(> .st-key-loginbar) {
+  position: sticky; top: 0; z-index: 990; isolation: isolate; margin-bottom: 1.6rem;}
+.st-key-topbar, .st-key-loginbar {min-height: 64px; padding: .55rem 0; margin: 0 !important; gap: .5rem !important;
+                                  flex-wrap: nowrap !important;}
+[data-testid="stLayoutWrapper"]:has(> .st-key-topbar)::before, [data-testid="stLayoutWrapper"]:has(> .st-key-loginbar)::before {
+  content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(50% - 50vw); right: calc(50% - 50vw);
+  background: var(--hd-bar); backdrop-filter: saturate(1.5) blur(14px); -webkit-backdrop-filter: saturate(1.5) blur(14px);
+  border-bottom: 1px solid var(--hd-border);
+}
+.st-key-topbar > *, .st-key-loginbar > * {flex-shrink: 0;}
+.hd-brand {display: flex; align-items: center; gap: .65rem; white-space: nowrap; margin-right: .9rem;}
+.hd-brand .lg {display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; font-size: 1rem;
+               background: var(--hd-brand);}
+.hd-brand b {display: block; font-size: 1rem; font-weight: 600; line-height: 1.15; color: var(--hd-text);}
+.hd-brand span {display: block; font-size: .74rem; color: var(--hd-muted); margin-top: .05rem;}
+/* tabs */
+.st-key-topbar .st-key-view {flex: 0 1 auto !important; flex-shrink: 1 !important; min-width: 0; overflow-x: auto;
+                             scrollbar-width: none;}
+.st-key-topbar .st-key-view::-webkit-scrollbar {display: none;}
+.st-key-view [data-testid="stButtonGroup"] {flex-wrap: nowrap !important; gap: .15rem;}
+.st-key-view [data-testid="stButtonGroup"] button {
+  border: none !important; background: transparent !important; border-radius: 9px !important; margin: 0 !important;
+  padding: .45rem .75rem !important; min-height: 0 !important; box-shadow: none !important; color: var(--hd-muted) !important;}
+.st-key-view [data-testid="stButtonGroup"] button p {font-size: .93rem; font-weight: 500; color: inherit !important;}
+.st-key-view [data-testid="stButtonGroup"] button [data-testid="stIconMaterial"] {font-size: 1.2rem; color: inherit;}
+.st-key-view [data-testid="stButtonGroup"] button:hover {color: var(--hd-text) !important; background: var(--hd-surface-2) !important;}
+.st-key-view [data-testid="stButtonGroup"] button[aria-checked="true"] {color: var(--hd-accent-text) !important;
+                                                                       background: var(--hd-accent-soft) !important;}
+.st-key-view [data-testid="stButtonGroup"] button[aria-checked="true"] p {font-weight: 600;}
+/* actions on the right */
+.st-key-new_chat button {border-radius: 999px !important; min-height: 38px !important; padding: .3rem 1rem .3rem .8rem !important;}
+.st-key-theme_menu button, .st-key-user_menu button, .st-key-loginbar [data-testid="stPopoverButton"] {
+  border-radius: 999px !important; min-height: 38px !important; padding: .3rem .8rem !important;
+  background: transparent !important; border: 1px solid var(--hd-border) !important; box-shadow: none !important;}
+.st-key-theme_menu button:hover, .st-key-user_menu button:hover, .st-key-loginbar [data-testid="stPopoverButton"]:hover {
+  background: var(--hd-surface-2) !important; border-color: var(--hd-border-strong) !important; color: var(--hd-text) !important;}
+.st-key-theme_menu [data-testid="stMarkdownContainer"],
+.st-key-theme_menu [data-testid="stPopoverButton"] > div > div:last-child {display: none !important;}
+.st-key-theme_menu button {padding: .3rem .6rem !important;}
+/* The bar folds labels into icons when the content area (not the window: the sidebar takes room) gets narrow */
+[data-testid="stMainBlockContainer"] {container-type: inline-size; container-name: hdmain;}
+@container hdmain (max-width: 1000px) {
+  .st-key-topbar:has(.hd-brand.admin) :is(.st-key-new_chat, .st-key-user_menu) [data-testid="stMarkdownContainer"] {display: none !important;}
+  .st-key-topbar:has(.hd-brand.admin) .st-key-new_chat button {padding: .3rem .65rem !important;}
+}
+@container hdmain (max-width: 870px) {
+  .st-key-topbar:has(.hd-brand.admin) .st-key-view [data-testid="stButtonGroup"] button [data-testid="stMarkdownContainer"] {display: none !important;}
+  .st-key-topbar:has(.hd-brand.admin) .st-key-view [data-testid="stButtonGroup"] button {padding: .45rem .6rem !important;}
+  .st-key-topbar:has(.hd-brand.admin) .hd-brand span {display: none;}
+}
+@container hdmain (max-width: 800px) {
+  .st-key-topbar :is(.st-key-new_chat, .st-key-user_menu) [data-testid="stMarkdownContainer"] {display: none !important;}
+  .st-key-topbar .st-key-new_chat button {padding: .3rem .65rem !important;}
+}
+@container hdmain (max-width: 670px) {
+  .st-key-topbar .st-key-view [data-testid="stButtonGroup"] button [data-testid="stMarkdownContainer"] {display: none !important;}
+  .st-key-topbar .st-key-view [data-testid="stButtonGroup"] button {padding: .45rem .6rem !important;}
+  .hd-brand span {display: none;}
+}
+@container hdmain (max-width: 480px) {.hd-brand b {display: none;} .hd-brand {margin-right: .2rem;}}
+@media (max-width: 640px) {.block-container {padding: 0 1rem 6rem !important;}}
+
+/* ---------- welcome panel: the one bold element ---------- */
+.hd-panel {position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: 1fr auto;
+  align-items: center; gap: 2rem; padding: 2.3rem 2.5rem; margin-bottom: 2rem; border-radius: 20px;
+  color: var(--hd-on-accent); background: var(--hd-panel); box-shadow: var(--hd-panel-shadow);}
+.hd-panel::before {content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image: linear-gradient(rgba(255,255,255,.08) 1px, transparent 1px),
+                    linear-gradient(90deg, rgba(255,255,255,.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+  -webkit-mask-image: linear-gradient(100deg, transparent 35%, #000 90%); mask-image: linear-gradient(100deg, transparent 35%, #000 90%);}
+.hd-panel .h1 {font-size: 2.15rem; font-weight: 600; letter-spacing: -.022em; line-height: 1.15; color: inherit; margin: 0;}
+.hd-panel p {margin: .65rem 0 0; max-width: 36rem; font-size: 1.03rem; line-height: 1.55; color: inherit; opacity: .9;}
+.hd-panel .status {display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.4rem;}
+.hd-panel .status > span {display: inline-flex; align-items: center; gap: .45rem; font-size: .8rem; padding: .3rem .75rem;
+  border-radius: 999px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.2);}
+.hd-panel .glyph {display: grid; place-items: center; width: 104px; height: 104px; border-radius: 26px; font-size: 2.8rem;
+  background: rgba(255,255,255,.13); border: 1px solid rgba(255,255,255,.24);}
+.hd-dot {width: 7px; height: 7px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 3px rgba(74,222,128,.28);}
+.hd-dot.off {background: #fbbf24; box-shadow: 0 0 0 3px rgba(251,191,36,.28);}
+@media (max-width: 760px) {
+  .hd-panel {grid-template-columns: 1fr; padding: 1.5rem 1.4rem;} .hd-panel .glyph {display: none;}
+  .hd-panel .h1 {font-size: 1.6rem;}
+}
+.hd-role {display: inline-block; font-size: .72rem; font-weight: 600; padding: .12rem .5rem; border-radius: 6px;
+          background: var(--hd-accent-soft); color: var(--hd-accent-text);}
+
+/* ---------- headings ---------- */
+.hd-page {display: flex; align-items: center; gap: .9rem; margin: .1rem 0 1.4rem;}
+.hd-page .ic {display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; font-size: 1.3rem;
+              background: var(--hd-accent-soft);}
+.hd-page .tt {font-size: 1.55rem; font-weight: 600; letter-spacing: -.018em; line-height: 1.2; color: var(--hd-text);}
+.hd-page .st {font-size: .9rem; color: var(--hd-muted); margin-top: .15rem;}
+.hd-section {margin: 2rem 0 .8rem;}
+.hd-section .t {font-size: 1.08rem; font-weight: 600; color: var(--hd-text); letter-spacing: -.005em;}
+.hd-section .s {font-size: .87rem; color: var(--hd-muted); margin-top: .1rem;}
+.hd-label {font-size: .82rem; font-weight: 600; color: var(--hd-muted); margin: 1rem 0 .45rem;}
+
+/* ---------- chat home ---------- */
+.st-key-topics [data-testid="stButton"] button {
+  min-height: 86px; width: 100%; justify-content: flex-start; align-items: flex-start; text-align: left;
+  padding: .9rem 1rem; border-radius: 14px; border: 1px solid var(--hd-border); background: var(--hd-surface);
+  box-shadow: none; transition: border-color .15s, background-color .15s;
+}
+.st-key-topics [data-testid="stButton"] button:hover {border-color: var(--hd-accent); background: var(--hd-surface-2);}
+.st-key-topics [data-testid="stButton"] button p {text-align: left; font-size: .84rem; color: var(--hd-muted); margin: 0; line-height: 1.45;}
+.st-key-topics [data-testid="stButton"] button p strong {display: block; font-size: .98rem; font-weight: 600;
+  color: var(--hd-text); margin-bottom: .15rem;}
+.hd-steps {display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem;}
+.hd-step {background: var(--hd-surface); border: 1px solid var(--hd-border); border-radius: 14px; padding: 1rem 1.1rem;}
+.hd-step b {display: block; font-size: .95rem; font-weight: 600; margin: .55rem 0 .2rem; color: var(--hd-text);}
+.hd-step span {font-size: .86rem; color: var(--hd-muted); line-height: 1.5;}
+.hd-step i {font-style: normal; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px;
+            background: var(--hd-accent-soft); color: var(--hd-accent-text); font-size: .82rem; font-weight: 600;}
+.hd-urgent {margin-top: 1rem; font-size: .9rem; padding: .75rem 1rem; border-radius: 12px; color: var(--hd-text);
+            background: rgba(239,68,68,.07); border: 1px solid rgba(239,68,68,.22);}
+@media (max-width: 760px) {.hd-steps {grid-template-columns: 1fr;}}
+
+/* ---------- chat: one reading column, your own messages on the right ---------- */
+[data-testid="stChatMessage"] {animation: hd-in .2s ease-out; background: transparent; padding: .3rem 0;
+                               width: 100%; max-width: 880px; margin: 0 auto;}
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) {justify-content: flex-end;}
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) > div:first-child {display: none;}
+[aria-label="Chat message from user"] {
+  flex: 0 1 auto; max-width: 75%; margin-left: auto !important; margin-right: 0 !important;
+  padding: .6rem 1rem; border-radius: 18px 18px 4px 18px; background: var(--hd-accent); color: var(--hd-on-accent);
+}
+[aria-label="Chat message from user"] p, [aria-label="Chat message from user"] li {color: var(--hd-on-accent);}
+[aria-label="Chat message from assistant"] {padding: .95rem 1.2rem; border-radius: 4px 16px 16px 16px;
+  background: var(--hd-surface); border: 1px solid var(--hd-border);}
+[data-testid="stChatInput"] {border-radius: 16px !important; box-shadow: var(--hd-shadow);}
+[data-testid="stChatInput"] > div {background: var(--hd-surface) !important;}
+[data-testid="stChatInput"]:focus-within > div {border-color: var(--hd-accent) !important;}
+.hd-typing {display: inline-flex; align-items: center; gap: .55rem; color: var(--hd-muted); font-size: .88rem;}
+.hd-typing span.d {width: 6px; height: 6px; border-radius: 50%; background: var(--hd-accent); display: inline-block;
+                   animation: hd-blink 1.2s infinite;}
+.hd-typing span.d:nth-child(2) {animation-delay: .15s;} .hd-typing span.d:nth-child(3) {animation-delay: .3s;}
+.cite {display: inline-block; font-size: .66rem; font-weight: 600; line-height: 1; vertical-align: super;
+  padding: .17rem .38rem; margin: 0 .06rem; border-radius: 5px; background: var(--hd-accent-soft); color: var(--hd-accent-text);}
+.hd-thumb {display: block; max-width: 260px; max-height: 200px; border-radius: 12px; margin: .45rem 0 .1rem auto;
+           border: 1px solid rgba(255,255,255,.35);}
+.hd-attach {display: flex; flex-wrap: wrap; gap: .35rem; justify-content: flex-end; margin-top: .4rem;}
+.hd-attach span {font-size: .76rem; padding: .18rem .55rem; border-radius: 999px; background: rgba(255,255,255,.2);}
+.hd-voice {font-size: .74rem; font-weight: 600; opacity: .85; margin-bottom: .15rem;}
+.hd-rewrite {font-size: .82rem; color: var(--hd-muted); margin-bottom: .45rem;}
+.hd-meta {display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .7rem; font-size: .76rem; color: var(--hd-muted);}
+.hd-chip {display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .6rem; border-radius: 999px;
+          border: 1px solid var(--hd-border); background: var(--hd-surface-2); font-size: .76rem; color: var(--hd-muted);}
+.hd-chip.cited {border-color: transparent; background: var(--hd-accent-soft); color: var(--hd-accent-text);}
+.hd-chip.cited b {font-weight: 600;}
+.src-card {border: 1px solid var(--hd-border); border-radius: 12px; padding: .7rem .9rem; margin-bottom: .5rem;
+           background: var(--hd-surface-2);}
+.src-card.cited {border-left: 3px solid var(--hd-accent);}
+.src-head {font-weight: 600; font-size: .9rem;}
+.src-meta {font-size: .74rem; color: var(--hd-muted); margin-top: .1rem;}
+.src-body {font-size: .84rem; opacity: .9; margin-top: .35rem; white-space: pre-wrap;}
+.st-key-followups [data-testid="stButton"] button {border-radius: 999px; padding: .2rem .85rem; min-height: 0;
+  font-size: .82rem; border: 1px solid var(--hd-border); background: var(--hd-surface);}
+.st-key-followups [data-testid="stButton"] button:hover {border-color: var(--hd-accent); color: var(--hd-accent-text);}
+.hd-foot {text-align: center; font-size: .78rem; color: var(--hd-muted); margin: 1.6rem auto 0; max-width: 620px; line-height: 1.6;}
+.hd-foot b, .hd-credit b {color: var(--hd-text); font-weight: 600;}
+.st-key-stylebar {gap: .6rem; margin-bottom: .25rem;}
+.st-key-stylebar .hd-stylelbl {font-size: .84rem; font-weight: 600; color: var(--hd-muted); white-space: nowrap;}
+.st-key-stylebar [data-testid="stButtonGroup"] button {padding: .15rem .75rem !important; min-height: 0 !important;
+                                                       font-size: .84rem !important;}
+
+/* ---------- knowledge base ---------- */
+[class*="st-key-kbcard_"] {background: var(--hd-surface); border-radius: 14px !important; min-height: 196px;
+                           justify-content: space-between;
+                           border-color: var(--hd-border) !important; padding: 1rem 1.1rem .8rem !important;}
+[class*="st-key-kbcard_"]:hover {border-color: var(--hd-border-strong) !important;}
+.hd-card .ic {display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 11px;
+              background: var(--hd-accent-soft); font-size: 1.15rem; margin-bottom: .6rem;}
+.hd-card .tt {font-weight: 600; font-size: 1rem; line-height: 1.3; color: var(--hd-text);}
+.hd-card .ss {font-size: .82rem; color: var(--hd-muted); margin-top: .35rem; line-height: 1.5;}
+[class*="st-key-kbcard_"] [data-testid="stButton"] button {min-height: 0; padding: .25rem .1rem; font-size: .86rem;}
+
+/* ---------- tickets ---------- */
+.hd-ticket {display: flex; gap: .85rem; align-items: flex-start; background: var(--hd-surface); border: 1px solid var(--hd-border);
+            border-radius: 14px; padding: .85rem 1rem; margin-bottom: .55rem;}
+.hd-ticket .id {font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .78rem; color: var(--hd-muted);}
+.hd-ticket .sm {font-weight: 600; font-size: .95rem; margin: .15rem 0; color: var(--hd-text);}
+.hd-ticket .mt {display: flex; flex-wrap: wrap; gap: .15rem 1.1rem; font-size: .8rem; color: var(--hd-muted);}
+.hd-prio {flex: none; font-size: .72rem; font-weight: 600; padding: .25rem .55rem; border-radius: 8px; white-space: nowrap;}
+.hd-prio.p1 {background: rgba(239,68,68,.14); color: #ef4444;}
+.hd-prio.p2 {background: rgba(249,115,22,.14); color: #f97316;}
+.hd-prio.p3 {background: var(--hd-accent-soft); color: var(--hd-accent-text);}
+.hd-prio.p4 {background: rgba(100,116,139,.14); color: var(--hd-muted);}
+.hd-status {display: inline-block; font-family: inherit; font-size: .7rem; font-weight: 600; padding: .08rem .5rem;
+            border-radius: 999px; margin-left: .4rem; vertical-align: 1px;}
+.hd-status.open {background: rgba(59,130,246,.13); color: #3b82f6;}
+.hd-status.prog {background: rgba(245,158,11,.15); color: #d97706;}
+.hd-status.done {background: rgba(34,197,94,.14); color: #16a34a;}
+.hd-status.closed {background: rgba(100,116,139,.14); color: var(--hd-muted);}
+
+/* ---------- metrics, menus, admin ---------- */
+[data-testid="stMetric"] {background: var(--hd-surface); border: 1px solid var(--hd-border); border-radius: 14px;
+                          padding: .9rem 1.1rem;}
+[data-testid="stMetricLabel"] p {font-size: .84rem; color: var(--hd-muted);}
+.hd-me {display: flex; align-items: center; gap: .7rem; padding: .15rem 0 .75rem; margin-bottom: .35rem;
+        border-bottom: 1px solid var(--hd-border);}
+.hd-me .av {flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: #fff;
+            font-weight: 600; font-size: .85rem; background: var(--hd-brand);}
+.hd-me .who {min-width: 0; flex: 1;}
+.hd-me .who b {display: block; font-size: .95rem; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+.hd-me .who span {font-size: .78rem; color: var(--hd-muted);}
+.hd-credit {text-align: center; font-size: .78rem; color: var(--hd-muted); margin-top: 1rem;}
+.hd-note {font-size: .86rem; color: var(--hd-muted); line-height: 1.55; margin-bottom: .6rem;}
+.hd-kv {display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1.2rem; font-size: .9rem;
+        background: var(--hd-surface); border: 1px solid var(--hd-border); border-radius: 14px; padding: .9rem 1.1rem;}
+.hd-kv span {color: var(--hd-muted);}
+.hd-preview {border: 1px solid rgba(15,23,42,.1); border-radius: 14px; padding: .65rem; color: #0f172a; margin: .4rem 0 .2rem;}
+.hd-preview .pv-bar {display: flex; align-items: center; gap: .45rem; font-size: .8rem; margin-bottom: .55rem;}
+.hd-preview .pv-logo {display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; font-size: .7rem;}
+.hd-preview .pv-tab {font-size: .72rem; padding: .1rem .5rem; border-radius: 7px; border: 1px solid transparent; color: #5d6677;}
+.hd-preview .pv-hero {color: #fff; font-weight: 600; font-size: .98rem; padding: 1rem; border-radius: 12px;}
+.hd-preview .pv-row {display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .6rem;}
+.hd-preview .pv-btn {font-size: .74rem; font-weight: 600; padding: .3rem .75rem; border-radius: 9px;}
+.hd-preview .pv-chip {font-size: .7rem; font-weight: 600; padding: .15rem .55rem; border-radius: 999px;}
+.hd-preview .pv-bubble {font-size: .74rem; padding: .3rem .75rem; border-radius: 12px 12px 3px 12px; margin-left: auto;}
+div[data-testid="stButton"] button, div[data-testid="stDownloadButton"] button {border-radius: 10px;}
+[data-testid="stPopoverBody"] button[data-testid="stBaseButton-tertiary"] {justify-content: flex-start !important;
+  padding: .45rem .7rem !important; border-radius: 9px !important; min-height: 0 !important;}
+[data-testid="stPopoverBody"] button[data-testid="stBaseButton-tertiary"] > div {justify-content: flex-start !important;}
+[data-testid="stPopoverBody"] button[data-testid="stBaseButton-tertiary"]:hover {background: var(--hd-accent-soft) !important;}
+
+/* ---------- left sidebar: previous chats ---------- */
+[data-testid="stSidebar"] {background: var(--hd-surface) !important; border-right: 1px solid var(--hd-border) !important;}
+[data-testid="stSidebar"] > div {background: transparent !important;}
+[data-testid="stSidebarHeader"] {height: 3rem !important; margin-bottom: 0 !important;}
+[data-testid="stSidebarUserContent"] {padding-top: 0 !important;}
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {gap: .35rem;}
+.hd-side-head {font-size: 1.02rem; font-weight: 600; color: var(--hd-text); margin: 0 0 .25rem .2rem;}
+.hd-side-empty {font-size: .84rem; color: var(--hd-muted); line-height: 1.5; margin: .6rem .2rem;}
+.hd-side-group {font-size: .76rem; font-weight: 600; color: var(--hd-muted); margin: .9rem 0 0 .6rem;}
+.st-key-side_new_chat button {justify-content: flex-start !important; border-radius: 10px !important;}
+[class*="st-key-chatrow_"] {border-radius: 9px; gap: 0 !important; min-height: 36px;}
+[class*="st-key-chatrow_"]:hover {background: var(--hd-surface-2);}
+[class*="st-key-chatrow_on_"], [class*="st-key-chatrow_on_"]:hover {background: var(--hd-accent-soft);}
+[class*="st-key-chatrow_"] [class*="st-key-open_"] {flex: 1 1 auto !important; min-width: 0 !important; overflow: hidden;}
+[class*="st-key-chatrow_"] [class*="st-key-open_"] button {justify-content: flex-start !important; width: 100% !important;
+  padding: .45rem .6rem !important; min-height: 0 !important; color: var(--hd-text) !important; overflow: hidden;}
+[class*="st-key-chatrow_"] [class*="st-key-open_"] button * {min-width: 0; max-width: 100%;}
+[class*="st-key-chatrow_"] [class*="st-key-open_"] button > div, [class*="st-key-chatrow_"] [class*="st-key-open_"] button span {
+  justify-content: flex-start !important; text-align: left !important;}
+[class*="st-key-chatrow_"] [class*="st-key-open_"] button p {font-size: .88rem; text-align: left; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;}
+[class*="st-key-chatrow_on_"] [class*="st-key-open_"] button p {color: var(--hd-accent-text); font-weight: 600;}
+[class*="st-key-more_"] {flex: none !important;}
+[class*="st-key-more_"] button {padding: .25rem .4rem !important; min-height: 0 !important; border: none !important;
+  background: transparent !important; opacity: 0; transition: opacity .12s;}
+[class*="st-key-chatrow_"]:hover [class*="st-key-more_"] button, [class*="st-key-chatrow_on_"] [class*="st-key-more_"] button,
+[class*="st-key-more_"] button:focus-visible {opacity: 1;}
+@media (hover: none) {[class*="st-key-more_"] button {opacity: 1;}}
+[class*="st-key-more_"] [data-testid="stMarkdownContainer"],
+[class*="st-key-more_"] [data-testid="stPopoverButton"] > div > div:last-child {display: none !important;}
+
+/* ---------- Attach: a paperclip inside the chat box, on its left edge ---------- */
+[data-testid="stBottomBlockContainer"] {position: relative;}
+[data-testid="stLayoutWrapper"]:has(> .st-key-attach_slot) {position: absolute !important; z-index: 5;
+  left: calc(1rem + 10px); bottom: calc(1.3rem + 11px); width: auto !important; height: auto !important;}
+.st-key-attach_slot {position: relative; width: auto !important; gap: 0 !important;}
+.st-key-attach_menu button {border: none !important; background: transparent !important; box-shadow: none !important;
+  min-height: 34px !important; height: 34px; padding: 0 .55rem !important; border-radius: 10px !important; color: var(--hd-muted) !important;}
+.st-key-attach_menu button:hover {background: var(--hd-surface-2) !important; color: var(--hd-text) !important;}
+.st-key-attach_menu [data-testid="stPopoverButton"] > div > div:last-child {display: none !important;}
+.st-key-attach_menu button [data-testid="stIconMaterial"] {font-size: 1.25rem;}
+/* "Attach" stays for screen readers; on screen it's the clip, with a count badge when files are waiting */
+.st-key-attach_menu button [data-testid="stMarkdownContainer"] {position: absolute; width: 1px; height: 1px;
+  overflow: hidden; clip-path: inset(50%);}
+.st-key-attach_slot [data-testid="stElementContainer"]:has(.hd-attach-count) {position: absolute; z-index: 6;
+  left: 22px; top: -5px; width: auto !important; pointer-events: none;}
+.hd-attach-count {display: grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;
+  font-size: .68rem; font-weight: 700; background: var(--hd-accent); color: var(--hd-on-accent);}
+[data-testid="stChatInput"] textarea {padding-left: 2.25rem !important;}
+.hd-pop-title {font-size: 1rem; font-weight: 600; color: var(--hd-text); margin-bottom: .2rem;}
+.hd-file {display: flex; align-items: baseline; gap: .5rem; font-size: .88rem; min-width: 0;}
+.hd-file b {font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+.hd-file span {flex: none; font-size: .78rem; color: var(--hd-muted);}
+[class*="st-key-attrow_"] [data-testid="stMarkdownContainer"], [class*="st-key-attrow_"] [data-testid="stElementContainer"] {
+  margin: 0 !important;}
+[class*="st-key-attrow_"] {padding: .3rem .5rem; border: 1px solid var(--hd-border); border-radius: 10px; background: var(--hd-surface-2);}
+[class*="st-key-attrm_"] {flex: none !important;}
+[class*="st-key-attrm_"] button {padding: .15rem .3rem !important; min-height: 0 !important;}
+[class*="st-key-attrm_"] [data-testid="stMarkdownContainer"] {display: none !important;}
+[data-testid="stPopoverBody"]:has(.hd-attach-pop) {min-width: min(420px, 92vw);}
+/* the drop zone's own one-line list of every file type is replaced by the grouped list below it */
+[data-testid="stPopoverBody"]:has(.hd-attach-pop) [data-testid="stFileUploaderDropzoneInstructions"] span {display: none;}
+[data-testid="stPopoverBody"]:has(.hd-attach-pop) [data-testid="stFileUploaderDropzoneInstructions"] > div::after {
+  content: "or drag and drop files here"; font-size: .86rem; color: var(--hd-muted);}
+
+/* ---------- Streamlit's own widgets, recolored to the portal's color (config.toml only knows one blue) ---------- */
+button[data-testid^="stBaseButton-primary"] {background: var(--hd-accent) !important; border-color: var(--hd-accent) !important;
+                                             color: var(--hd-on-accent) !important;}
+button[data-testid^="stBaseButton-primary"]:hover {background: var(--hd-accent-hover) !important;
+                                                   border-color: var(--hd-accent-hover) !important;}
+button[data-testid^="stBaseButton-primary"]:disabled {opacity: .4; cursor: not-allowed;}
+button[data-testid="stBaseButton-tertiary"]:hover {color: var(--hd-accent-text) !important;}
+button[data-testid="stBaseButton-secondary"] {background: var(--hd-surface) !important;}
+button[data-testid="stBaseButton-secondary"]:hover {color: var(--hd-accent-text) !important; border-color: var(--hd-accent) !important;}
+[data-testid="stButtonGroup"] button[aria-checked="true"], [data-testid="stButtonGroup"] button[aria-pressed="true"] {
+  background: var(--hd-accent-soft) !important; border-color: var(--hd-accent) !important;}
+[data-testid="stButtonGroup"] button[aria-checked="true"] p, [data-testid="stButtonGroup"] button[aria-pressed="true"] p {
+  color: var(--hd-accent-text) !important;}
+[data-testid="stCheckbox"]:has(input:checked) label > div:first-of-type {background: var(--hd-accent) !important;
+                                                                        border-color: var(--hd-accent) !important;}
+[data-testid="stRadio"] input:checked + div {background: var(--hd-accent) !important; border-color: var(--hd-accent) !important;}
+[data-baseweb="input"]:focus-within, [data-baseweb="textarea"]:focus-within, [data-baseweb="select"] > div:focus-within {
+  border-color: var(--hd-accent) !important;}
+[data-testid="stTab"][aria-selected="true"] p, [data-testid="stTab"]:hover p {color: var(--hd-accent-text) !important;}
+[data-testid="stTab"][aria-selected="true"] > div:not([data-testid]) {background: var(--hd-accent) !important;}
+[data-testid="stSlider"] {filter: var(--hd-slider-filter);}
+a {color: var(--hd-accent-text);}
+button:focus-visible, a:focus-visible, [role="tab"]:focus-visible {outline: 2px solid var(--hd-accent) !important;
+                                                                   outline-offset: 2px;}
+@media (prefers-reduced-motion: reduce) {* {animation: none !important; transition: none !important;}}

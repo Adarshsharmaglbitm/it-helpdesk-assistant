@@ -405,3 +405,20 @@ def test_daily_limit_and_safe_errors(tmp_logs, monkeypatch):
     error = Exception("Rate limit reached in organization org_secret123")
     assert limits.friendly_error(error) == limits.DEMO_LIMIT_MESSAGE
     assert "org_" not in limits.friendly_error(Exception("boom org_secret123"))
+
+
+def test_login_pauses_after_wrong_passwords_and_default_admin_is_off(tmp_path, monkeypatch):
+    from src import auth, config
+
+    monkeypatch.setattr(config, "LOG_DIR", tmp_path)
+    monkeypatch.setattr(config, "ADMIN_PASSWORD", auth.DEFAULT_ADMIN_PASSWORD)
+    auth._login_fails.clear()
+    with pytest.raises(auth.AuthError, match="is off"):
+        auth.authenticate(config.ADMIN_USERNAME, auth.DEFAULT_ADMIN_PASSWORD, "admin")
+    auth.register("Lock Test", "locktest", "hunter22")
+    for _ in range(auth.MAX_LOGIN_FAILS):
+        with pytest.raises(auth.AuthError, match="Wrong"):
+            auth.authenticate("locktest", "nope")
+    with pytest.raises(auth.AuthError, match="Too many"):
+        auth.authenticate("locktest", "hunter22")
+    auth._login_fails.clear()

@@ -13,7 +13,9 @@ import logging
 import re
 import secrets
 import smtplib
+import threading
 from datetime import datetime, timezone
+from functools import wraps
 
 from src import config, mailer
 
@@ -35,6 +37,21 @@ RESET_FAILED = (f"That code didn't work. Codes expire after {OTP_MINUTES} minute
 
 class AuthError(ValueError):
     """A problem the login page can show to the person as is."""
+
+
+MAX_LOGIN_FAILS = 5
+LOGIN_LOCK_MINUTES = 15
+_login_fails: dict[str, list[float]] = {}  # username -> times of recent wrong passwords
+_lock = threading.RLock()
+
+
+def _locked(func):
+    """One read-modify-write of users.json at a time."""
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        with _lock:
+            return func(*args, **kwargs)
+    return wrapper
 
 
 def _users_file():
@@ -105,6 +122,7 @@ def _contact(users: dict, username: str, email: str, mobile: str) -> dict:
     return {"email": email, "mobile": mobile}
 
 
+@_locked
 def set_contact(username: str, email: str, mobile: str) -> None:
     users = load_users()
     if username not in users:
@@ -114,6 +132,7 @@ def set_contact(username: str, email: str, mobile: str) -> None:
     _save_users(users)
 
 
+@_locked
 def register(name: str, username: str, password: str, confirm: str | None = None,
              email: str | None = None, mobile: str | None = None) -> dict:
     """Create a user account and return the signed-in user. Raises AuthError with a readable message."""
@@ -143,6 +162,23 @@ def register(name: str, username: str, password: str, confirm: str | None = None
 
 
 def authenticate(username: str, password: str, as_role: str = "user") -> dict:
+    """Sign in, pausing an account's sign-ins after too many wrong passwords."""
+    key, now = normalize_username(username), datetime.now(timezone.utc).timestamp()
+    with _lock:
+        recent = [t for t in _login_fails.get(key, []) if now - t < LOGIN_LOCK_MINUTES * 60]
+        if len(recent) >= MAX_LOGIN_FAILS:
+            raise AuthError(f"Too many wrong tries. Please wait {LOGIN_LOCK_MINUTES} minutes.")
+        try:
+            user = _check_password(username, password, as_role)
+        except AuthError as e:
+            if password and str(e).startswith("Wrong"):
+                _login_fails[key] = recent + [now]
+            raise
+        _login_fails.pop(key, None)
+        return user
+
+
+def _check_password(username: str, password: str, as_role: str) -> dict:
     """Sign in to the user portal or the admin console. Returns the signed-in user or raises AuthError.
 
     Any account can open the user portal; only admin accounts can open the admin console.
@@ -154,6 +190,8 @@ def authenticate(username: str, password: str, as_role: str = "user") -> dict:
         raise AuthError("Enter your username and password.")
 
     if username == config.ADMIN_USERNAME:
+        if using_default_admin_password():
+            raise AuthError("The built-in admin is off until ADMIN_PASSWORD is set in .env or the app's secrets.")
         if hmac.compare_digest(password.encode("utf-8"), config.ADMIN_PASSWORD.encode("utf-8")):
             return {"username": username, "name": config.ADMIN_DISPLAY_NAME, "role": as_role}
         raise AuthError("Wrong username or password.")
@@ -177,7 +215,7 @@ def still_valid(user: dict | None) -> bool:
     if not user or user.get("role") not in ROLES:
         return False
     if user.get("username") == config.ADMIN_USERNAME:
-        return True
+        return not using_default_admin_password()
     record = load_users().get(user.get("username", ""))
     if not record or record.get("pw_version", 0) != user.get("pw_version", 0):
         return False  # removed, or the password was reset since this sign-in
@@ -199,22 +237,30 @@ def request_otp(identifier: str) -> None:
     """Email a reset code to the matching account. Says nothing about whether an account matched."""
     if not mailer.configured():
         raise AuthError("Password reset by email isn't set up yet. Please contact your admin.")
+    with _lock:
+        pending = _new_code(identifier)
+    if pending:  # send outside the lock: email can be slow
+        try:
+            mailer.send_otp(*pending, OTP_MINUTES)
+        except (OSError, smtplib.SMTPException):
+            logging.getLogger(__name__).exception("Could not send the reset email")
+
+
+def _new_code(identifier: str) -> tuple[str, str] | None:
     users = load_users()
     username = _find(users, identifier)
     if not username:
-        return
+        return None
     record, now = users[username], datetime.now(timezone.utc).timestamp()
     if record.get("reset_locked_until", 0) > now or now - record.get("otp", {}).get("sent", 0) < OTP_RESEND_SECONDS:
-        return
+        return None
     code, salt = f"{secrets.randbelow(10 ** 6):06d}", secrets.token_hex(16)
     record["otp"] = {"salt": salt, "hash": _hash(code, salt), "sent": now}
     _save_users(users)
-    try:
-        mailer.send_otp(record["email"], code, OTP_MINUTES)
-    except (OSError, smtplib.SMTPException):
-        logging.getLogger(__name__).exception("Could not send the reset email")
+    return record["email"], code
 
 
+@_locked
 def reset_password(identifier: str, code: str, password: str, confirm: str) -> str:
     """Set a new password using the emailed code. Returns the username."""
     if len(password or "") < MIN_PASSWORD:
@@ -255,6 +301,7 @@ def list_users() -> list[dict]:
     return rows
 
 
+@_locked
 def set_role(username: str, role: str) -> None:
     if role not in ROLES:
         raise AuthError("Unknown role.")
@@ -266,6 +313,7 @@ def set_role(username: str, role: str) -> None:
     _save_users(users)
 
 
+@_locked
 def delete_user(username: str) -> None:
     users = load_users()
     if username not in users:
