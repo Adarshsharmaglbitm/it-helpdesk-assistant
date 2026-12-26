@@ -9,11 +9,13 @@
 import hashlib
 import hmac
 import json
+import logging
 import re
 import secrets
+import smtplib
 from datetime import datetime, timezone
 
-from src import config
+from src import config, mailer
 
 ROLES = ("user", "admin")
 MIN_PASSWORD = 6
@@ -21,12 +23,14 @@ DEFAULT_ADMIN_PASSWORD = "admin123"
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._@-]{2,39}$")
 _ITERATIONS = 200_000
 
-# Password recovery: a one-time code, shown once and stored only as a salted hash.
-RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I, so it is easy to copy by hand
+# Password reset: a 6-digit code emailed to the account, stored only as a salted hash.
+OTP_MINUTES = 10
+OTP_RESEND_SECONDS = 60
 MAX_RESET_ATTEMPTS = 5
 RESET_LOCK_MINUTES = 15
-RESET_FAILED = (f"That username and recovery code don't match. After {MAX_RESET_ATTEMPTS} wrong tries, resets pause "
-                f"for {RESET_LOCK_MINUTES} minutes. Lost your code? Ask an admin for a new one.")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+RESET_FAILED = (f"That code didn't work. Codes expire after {OTP_MINUTES} minutes, and after {MAX_RESET_ATTEMPTS} "
+                f"wrong tries resets pause for {RESET_LOCK_MINUTES} minutes.")
 
 
 class AuthError(ValueError):
@@ -76,7 +80,42 @@ def _public(username: str, record: dict, role: str) -> dict:
     return user
 
 
-def register(name: str, username: str, password: str, confirm: str | None = None) -> dict:
+def normalize_email(email: str) -> str:
+    return (email or "").strip().lower()
+
+
+def normalize_mobile(mobile: str) -> str:
+    """Digits only, with an Indian +91 or leading 0 removed, so the same number always matches."""
+    digits = re.sub(r"\D", "", mobile or "")
+    if (len(digits) == 12 and digits.startswith("91")) or (len(digits) == 11 and digits.startswith("0")):
+        digits = digits[-10:]
+    return digits
+
+
+def _contact(users: dict, username: str, email: str, mobile: str) -> dict:
+    """Check an email and mobile number and that no other account uses them."""
+    email, mobile = normalize_email(email), normalize_mobile(mobile)
+    if not EMAIL_RE.match(email):
+        raise AuthError("Please enter a valid email address.")
+    if not 10 <= len(mobile) <= 15:
+        raise AuthError("Please enter a valid mobile number.")
+    for other, r in users.items():
+        if other != username and (r.get("email") == email or r.get("mobile") == mobile):
+            raise AuthError("That email or mobile number is already used by another account.")
+    return {"email": email, "mobile": mobile}
+
+
+def set_contact(username: str, email: str, mobile: str) -> None:
+    users = load_users()
+    if username not in users:
+        raise AuthError("No such user.")
+    users[username].update(_contact(users, username, email, mobile))
+    users[username].pop("otp", None)  # a code sent to the old email stops working
+    _save_users(users)
+
+
+def register(name: str, username: str, password: str, confirm: str | None = None,
+             email: str | None = None, mobile: str | None = None) -> dict:
     """Create a user account and return the signed-in user. Raises AuthError with a readable message."""
     name, username = (name or "").strip(), normalize_username(username)
     if not name:
@@ -90,10 +129,11 @@ def register(name: str, username: str, password: str, confirm: str | None = None
     users = load_users()
     if username in users or username == config.ADMIN_USERNAME:
         raise AuthError("That username is already taken. Try signing in instead.")
+    contact = {} if email is None and mobile is None else _contact(users, username, email, mobile)
     salt = secrets.token_hex(16)
     users[username] = {
         "name": name[:60], "role": "user", "salt": salt, "hash": _hash(password, salt),
-        "created": _now(), "last_login": _now(),
+        "created": _now(), "last_login": _now(), **contact,
     }
     try:
         _save_users(users)
@@ -147,40 +187,48 @@ def still_valid(user: dict | None) -> bool:
 # --- forgot password --------------------------------------------------------------
 
 
-def _clean_code(code: str) -> str:
-    return re.sub(r"[^A-Z0-9]", "", (code or "").upper())
+def _find(users: dict, identifier: str) -> str | None:
+    """The username that owns this email address or mobile number."""
+    identifier = (identifier or "").strip()
+    key, value = (("email", normalize_email(identifier)) if "@" in identifier
+                  else ("mobile", normalize_mobile(identifier)))
+    return next((u for u, r in users.items() if value and r.get(key) == value), None)
 
 
-def issue_recovery_code(username: str) -> str:
-    """Give an account a new recovery code (any older one stops working) and return it, once."""
-    username = normalize_username(username)
+def request_otp(identifier: str) -> None:
+    """Email a reset code to the matching account. Says nothing about whether an account matched."""
+    if not mailer.configured():
+        raise AuthError("Password reset by email isn't set up yet. Please contact your admin.")
     users = load_users()
-    if username not in users:
-        raise AuthError("No such user.")
-    code = "".join(secrets.choice(RECOVERY_ALPHABET) for _ in range(16))
-    salt = secrets.token_hex(16)
-    users[username].update(recovery_salt=salt, recovery_hash=_hash(code, salt), reset_fails=0, reset_locked_until=0)
+    username = _find(users, identifier)
+    if not username:
+        return
+    record, now = users[username], datetime.now(timezone.utc).timestamp()
+    if record.get("reset_locked_until", 0) > now or now - record.get("otp", {}).get("sent", 0) < OTP_RESEND_SECONDS:
+        return
+    code, salt = f"{secrets.randbelow(10 ** 6):06d}", secrets.token_hex(16)
+    record["otp"] = {"salt": salt, "hash": _hash(code, salt), "sent": now}
+    _save_users(users)
     try:
-        _save_users(users)
-    except OSError as e:
-        raise AuthError(f"Could not save the recovery code: {e}") from e
-    return "-".join(code[i:i + 4] for i in range(0, 16, 4))
+        mailer.send_otp(record["email"], code, OTP_MINUTES)
+    except (OSError, smtplib.SMTPException):
+        logging.getLogger(__name__).exception("Could not send the reset email")
 
 
-def reset_password(username: str, code: str, password: str, confirm: str) -> None:
-    """Set a new password using a recovery code, which is then used up."""
-    username = normalize_username(username)
+def reset_password(identifier: str, code: str, password: str, confirm: str) -> str:
+    """Set a new password using the emailed code. Returns the username."""
     if len(password or "") < MIN_PASSWORD:
         raise AuthError(f"Password must be at least {MIN_PASSWORD} characters.")
     if password != confirm:
         raise AuthError("The two passwords don't match.")
     users = load_users()
-    record = users.get(username)
+    username = _find(users, identifier)
+    record = users.get(username) if username else None
     now = datetime.now(timezone.utc).timestamp()
-    # One message for every failure, so this form can't be used to discover which usernames exist.
-    if not record or not record.get("recovery_hash") or record.get("reset_locked_until", 0) > now:
+    otp = record.get("otp") if record else None
+    if not otp or now - otp["sent"] > OTP_MINUTES * 60 or record.get("reset_locked_until", 0) > now:
         raise AuthError(RESET_FAILED)
-    if not hmac.compare_digest(_hash(_clean_code(code), record["recovery_salt"]), record["recovery_hash"]):
+    if not hmac.compare_digest(_hash((code or "").strip(), otp["salt"]), otp["hash"]):
         record["reset_fails"] = record.get("reset_fails", 0) + 1
         if record["reset_fails"] >= MAX_RESET_ATTEMPTS:
             record.update(reset_fails=0, reset_locked_until=now + RESET_LOCK_MINUTES * 60)
@@ -189,11 +237,9 @@ def reset_password(username: str, code: str, password: str, confirm: str) -> Non
     salt = secrets.token_hex(16)
     record.update(salt=salt, hash=_hash(password, salt), pw_version=record.get("pw_version", 0) + 1,
                   reset_fails=0, reset_locked_until=0)
-    del record["recovery_salt"], record["recovery_hash"]
-    try:
-        _save_users(users)
-    except OSError as e:
-        raise AuthError(f"Could not save the new password: {e}") from e
+    del record["otp"]
+    _save_users(users)
+    return username
 
 
 # --- admin console ---------------------------------------------------------------
@@ -204,7 +250,8 @@ def list_users() -> list[dict]:
              "created": None, "last_login": None, "builtin": True}]
     for username, r in sorted(load_users().items(), key=lambda kv: kv[1].get("created") or ""):
         rows.append({"username": username, "name": r.get("name", username), "role": r.get("role", "user"),
-                     "created": r.get("created"), "last_login": r.get("last_login"), "builtin": False})
+                     "created": r.get("created"), "last_login": r.get("last_login"), "builtin": False,
+                     "email": r.get("email", ""), "mobile": r.get("mobile", "")})
     return rows
 
 

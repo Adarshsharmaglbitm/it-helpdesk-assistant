@@ -77,6 +77,12 @@ ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin123")
 ADMIN_DISPLAY_NAME = os.getenv("ADMIN_DISPLAY_NAME", FOUNDER_NAME)
 LOGIN_HOURS = float(os.getenv("LOGIN_HOURS", 12))  # how long a sign-in lasts before asking again
 
+# Email for password-reset codes (with Gmail, use an app password, not your normal password)
+SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
+SMTP_PORT = int(os.getenv("SMTP_PORT", 587))
+SMTP_USER = os.getenv("SMTP_USER", "")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+
 # Chat attachments (voice notes and screenshots use Groq, so they need GROQ_API_KEY)
 STT_MODEL = os.getenv("STT_MODEL", "whisper-large-v3-turbo")
 STT_LANGUAGE = os.getenv("STT_LANGUAGE", "")  # empty = auto-detect, or e.g. "en"

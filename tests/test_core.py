@@ -354,27 +354,40 @@ def test_escape_markdown():
     assert escape_markdown("**bold** :smile: [x](y)") == r"\*\*bold\*\* \:smile\: \[x\]\(y\)"
 
 
-def test_reset_password_with_recovery_code(tmp_logs):
+@pytest.fixture
+def outbox(monkeypatch):
+    from src import mailer
+
+    sent = []
+    monkeypatch.setattr(mailer, "configured", lambda: True)
+    monkeypatch.setattr(mailer, "send_otp", lambda to, code, minutes: sent.append((to, code)))
+    return sent
+
+
+def test_reset_password_by_email_code(tmp_logs, outbox):
     from src import auth
 
-    old = auth.register("Priya", "priya", "secret1")
-    code = auth.issue_recovery_code("priya")
-    auth.reset_password("Priya", code.lower(), "newpass1", "newpass1")
-    assert auth.authenticate("priya", "newpass1")["username"] == "priya"
-    assert not auth.still_valid(old)  # older sign-ins end
-    with pytest.raises(auth.AuthError):
-        auth.authenticate("priya", "secret1")
+    old = auth.register("Priya", "priya", "secret1", email="Priya@x.com", mobile="+91 98765 43210")
+    auth.request_otp("9876543210")
+    to, code = outbox[0]
+    assert to == "priya@x.com"
+    assert auth.reset_password("priya@x.com", code, "newpass1", "newpass1") == "priya"
+    assert auth.authenticate("priya", "newpass1")
+    assert not auth.still_valid(old)
     with pytest.raises(auth.AuthError):  # a code works once
-        auth.reset_password("priya", code, "another1", "another1")
+        auth.reset_password("priya@x.com", code, "another1", "another1")
 
 
-def test_reset_password_locks_after_wrong_codes(tmp_logs):
+def test_reset_password_locks_and_hides_unknown_accounts(tmp_logs, outbox):
     from src import auth
 
-    auth.register("Priya", "priya", "secret1")
-    code = auth.issue_recovery_code("priya")
+    auth.register("Priya", "priya", "secret1", email="p@x.com", mobile="9876543210")
+    auth.request_otp("nobody@x.com")
+    assert outbox == []
+    auth.request_otp("p@x.com")
+    code = outbox[0][1]
     for _ in range(auth.MAX_RESET_ATTEMPTS):
         with pytest.raises(auth.AuthError):
-            auth.reset_password("priya", "WRONG", "newpass1", "newpass1")
+            auth.reset_password("p@x.com", "wrong", "newpass1", "newpass1")
     with pytest.raises(auth.AuthError):
-        auth.reset_password("priya", code, "newpass1", "newpass1")
+        auth.reset_password("p@x.com", code, "newpass1", "newpass1")
